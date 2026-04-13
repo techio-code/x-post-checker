@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Xポスト品質チェッカー | 投稿前スコアリングツール</title>
+  <meta name="description" content="X（Twitter）・Threadsの投稿文を貼り付けるだけで、投稿前の品質を自動スコアリング。フック強度・文字数・ハッシュタグ位置・書き出しを総合判定します。">
+
+  <!-- OGP -->
+  <meta property="og:title" content="Xポスト品質チェッカー">
+  <meta property="og:description" content="投稿文を貼り付けるだけで品質を自動スコアリング。フック強度・文字数・ハッシュタグ位置を総合判定します。">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://techio-code.github.io/x-post-checker/">
+  <meta property="og:image" content="https://techio-code.github.io/x-post-checker/ogp.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@techio_code">
+  <meta name="twitter:title" content="Xポスト品質チェッカー">
+  <meta name="twitter:description" content="投稿前に品質チェック。フック・文字数・ハッシュタグを自動スコアリング。">
+  <meta name="twitter:image" content="https://techio-code.github.io/x-post-checker/ogp.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --color-primary: #6C63FF;
+      --color-secondary: #FBA32A;
+      --color-accent: #00D4AA;
+      --color-dark: #1A1A2E;
+      --color-light: #F8F9FF;
+      --color-text-primary: #2D2D2D;
+      --color-text-secondary: #888888;
+      --color-success: #00D4AA;
+      --color-warning: #FBA32A;
+      --color-error: #FF5252;
+
+      --font-sans: 'Noto Sans JP', sans-serif;
+
+      --space-xs: 4px;
+      --space-sm: 8px;
+      --space-md: 16px;
+      --space-lg: 24px;
+      --space-xl: 32px;
+      --space-2xl: 48px;
+      --space-3xl: 64px;
+
+      --text-h1: 40px;
+      --text-h2: 32px;
+      --text-h3: 24px;
+      --text-h4: 20px;
+      --text-body-lg: 18px;
+      --text-body: 16px;
+      --text-caption: 14px;
+      --text-small: 12px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-light);
+      color: var(--color-text-primary);
+      min-height: 100vh;
+      line-height: 1.8;
+    }
+
+    /* Header */
+    .header {
+      background: #fff;
+      border-bottom: 1px solid rgba(108, 99, 255, 0.12);
+      padding: var(--space-md) var(--space-lg);
+      text-align: center;
+    }
+
+    .header-title {
+      font-size: var(--text-h3);
+      font-weight: 700;
+      color: var(--color-primary);
+      letter-spacing: 0.05em;
+    }
+
+    .header-sub {
+      font-size: var(--text-caption);
+      color: var(--color-text-secondary);
+      margin-top: var(--space-xs);
+    }
+
+    /* Main layout */
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: var(--space-xl) var(--space-md);
+    }
+
+    /* Platform selector */
+    .platform-section {
+      margin-bottom: var(--space-xl);
+    }
+
+    .platform-label {
+      font-size: var(--text-caption);
+      font-weight: 600;
+      color: var(--color-text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: var(--space-sm);
+    }
+
+    .platform-buttons {
+      display: flex;
+      gap: var(--space-sm);
+    }
+
+    .platform-btn {
+      height: 44px;
+      padding: 0 var(--space-lg);
+      border-radius: 8px;
+      font-size: var(--text-body);
+      font-weight: 600;
+      font-family: var(--font-sans);
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border: 1.5px solid #D0D0D0;
+      background: #fff;
+      color: var(--color-text-secondary);
+    }
+
+    .platform-btn.active {
+      background: var(--color-primary);
+      color: #fff;
+      border-color: var(--color-primary);
+    }
+
+    .platform-btn:hover:not(.active) {
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+    }
+
+    /* Input card */
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: var(--space-lg);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+      margin-bottom: var(--space-xl);
+    }
+
+    .card-title {
+      font-size: var(--text-body);
+      font-weight: 600;
+      color: var(--color-text-primary);
+      margin-bottom: var(--space-md);
+    }
+
+    .textarea-wrapper {
+      position: relative;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 160px;
+      padding: var(--space-md);
+      border-radius: 8px;
+      border: 1.5px solid #D0D0D0;
+      font-size: var(--text-body);
+      font-family: var(--font-sans);
+      line-height: 1.8;
+      color: var(--color-text-primary);
+      resize: vertical;
+      transition: border-color 0.2s ease;
+      outline: none;
+    }
+
+    textarea:focus {
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px rgba(108, 99, 255, 0.15);
+    }
+
+    textarea::placeholder {
+      color: var(--color-text-secondary);
+      font-size: var(--text-caption);
+      line-height: 1.8;
+    }
+
+    .char-count {
+      text-align: right;
+      font-size: var(--text-caption);
+      color: var(--color-text-secondary);
+      margin-top: var(--space-xs);
+      font-weight: 600;
+      transition: color 0.2s ease;
+    }
+
+    .char-count.over {
+      color: var(--color-error);
+    }
+
+    .char-count.near {
+      color: var(--color-warning);
+    }
+
+    /* Check button */
+    .btn-primary {
+      display: block;
+      width: 100%;
+      height: 52px;
+      background: var(--color-primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: var(--text-body-lg);
+      font-weight: 700;
+      font-family: var(--font-sans);
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      margin-top: var(--space-md);
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.1);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(108, 99, 255, 0.35);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Score display */
+    .score-card {
+      background: #fff;
+      border-radius: 12px;
+      padding: var(--space-xl);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+      margin-bottom: var(--space-xl);
+      text-align: center;
+      display: none;
+    }
+
+    .score-card.visible {
+      display: block;
+      animation: fadeIn 0.4s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .score-number {
+      font-size: 72px;
+      font-weight: 700;
+      line-height: 1;
+      margin-bottom: var(--space-sm);
+      transition: color 0.3s ease;
+    }
+
+    .score-max {
+      font-size: var(--text-body-lg);
+      color: var(--color-text-secondary);
+      font-weight: 600;
+    }
+
+    .score-bar-wrapper {
+      background: #F0F0F0;
+      border-radius: 100px;
+      height: 12px;
+      margin: var(--space-lg) auto;
+      max-width: 400px;
+      overflow: hidden;
+    }
+
+    .score-bar {
+      height: 100%;
+      border-radius: 100px;
+      transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+      width: 0%;
+    }
+
+    .score-comment {
+      font-size: var(--text-body-lg);
+      font-weight: 600;
+      padding: var(--space-md) var(--space-lg);
+      border-radius: 8px;
+      display: inline-block;
+    }
+
+    /* Score colors */
+    .score-excellent { color: #00D4AA; }
+    .score-good { color: #6C63FF; }
+    .score-fair { color: #FBA32A; }
+    .score-poor { color: #FF5252; }
+
+    .bar-excellent { background: linear-gradient(90deg, #00D4AA, #00b894); }
+    .bar-good { background: linear-gradient(90deg, #6C63FF, #8B5CF6); }
+    .bar-fair { background: linear-gradient(90deg, #FBA32A, #f59e0b); }
+    .bar-poor { background: linear-gradient(90deg, #FF5252, #ef4444); }
+
+    .comment-excellent { background: rgba(0, 212, 170, 0.12); color: #00b894; }
+    .comment-good { background: rgba(108, 99, 255, 0.12); color: #5b53e8; }
+    .comment-fair { background: rgba(251, 163, 42, 0.12); color: #d88a1a; }
+    .comment-poor { background: rgba(255, 82, 82, 0.12); color: #e53935; }
+
+    /* Check results */
+    .results-card {
+      background: #fff;
+      border-radius: 12px;
+      padding: var(--space-lg);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+      margin-bottom: var(--space-xl);
+      display: none;
+    }
+
+    .results-card.visible {
+      display: block;
+      animation: fadeIn 0.4s ease 0.1s both;
+    }
+
+    .results-title {
+      font-size: var(--text-h4);
+      font-weight: 700;
+      color: var(--color-text-primary);
+      margin-bottom: var(--space-lg);
+      padding-bottom: var(--space-md);
+      border-bottom: 2px solid var(--color-light);
+    }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-md);
+      padding: var(--space-md) 0;
+      border-bottom: 1px solid #F5F5F5;
+    }
+
+    .check-item:last-child {
+      border-bottom: none;
+    }
+
+    .check-icon {
+      font-size: 20px;
+      flex-shrink: 0;
+      line-height: 1.6;
+    }
+
+    .check-content {
+      flex: 1;
+    }
+
+    .check-label {
+      font-size: var(--text-body);
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .check-detail {
+      font-size: var(--text-caption);
+      color: var(--color-text-secondary);
+      line-height: 1.6;
+    }
+
+    .check-points {
+      font-size: var(--text-caption);
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 100px;
+      margin-left: auto;
+      flex-shrink: 0;
+      align-self: center;
+    }
+
+    .points-full { background: rgba(0, 212, 170, 0.15); color: #00b894; }
+    .points-partial { background: rgba(251, 163, 42, 0.15); color: #d88a1a; }
+    .points-zero { background: rgba(255, 82, 82, 0.15); color: #e53935; }
+
+    /* Improvement suggestions */
+    .suggestions-card {
+      background: #fff;
+      border-radius: 12px;
+      padding: var(--space-lg);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+      margin-bottom: var(--space-xl);
+      display: none;
+    }
+
+    .suggestions-card.visible {
+      display: block;
+      animation: fadeIn 0.4s ease 0.2s both;
+    }
+
+    .suggestions-title {
+      font-size: var(--text-h4);
+      font-weight: 700;
+      color: var(--color-text-primary);
+      margin-bottom: var(--space-lg);
+      padding-bottom: var(--space-md);
+      border-bottom: 2px solid var(--color-light);
+    }
+
+    .suggestion-item {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-sm);
+      padding: var(--space-sm) 0;
+      font-size: var(--text-body);
+      color: var(--color-text-primary);
+      line-height: 1.7;
+    }
+
+    .suggestion-bullet {
+      color: var(--color-primary);
+      font-weight: 700;
+      flex-shrink: 0;
+      line-height: 1.7;
+    }
+
+    .no-suggestion {
+      font-size: var(--text-body);
+      color: var(--color-accent);
+      font-weight: 600;
+      text-align: center;
+      padding: var(--space-md);
+    }
+
+    /* Empty state */
+    .empty-state {
+      text-align: center;
+      padding: var(--space-2xl) var(--space-lg);
+      color: var(--color-text-secondary);
+    }
+
+    .empty-icon {
+      font-size: 48px;
+      margin-bottom: var(--space-md);
+    }
+
+    .empty-text {
+      font-size: var(--text-body);
+    }
+
+    /* Reset button */
+    .btn-secondary {
+      display: block;
+      width: 100%;
+      height: 44px;
+      background: transparent;
+      color: var(--color-primary);
+      border: 1.5px solid var(--color-primary);
+      border-radius: 8px;
+      font-size: var(--text-body);
+      font-weight: 600;
+      font-family: var(--font-sans);
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      margin-bottom: var(--space-xl);
+      display: none;
+    }
+
+    .btn-secondary.visible {
+      display: block;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(108, 99, 255, 0.08);
+    }
+
+    /* Score breakdown */
+    .score-breakdown {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: var(--space-md);
+      margin-top: var(--space-lg);
+    }
+
+    .breakdown-item {
+      text-align: center;
+      padding: var(--space-md);
+      background: var(--color-light);
+      border-radius: 8px;
+    }
+
+    .breakdown-label {
+      font-size: var(--text-small);
+      color: var(--color-text-secondary);
+      font-weight: 600;
+      margin-bottom: var(--space-xs);
+    }
+
+    .breakdown-score {
+      font-size: var(--text-h4);
+      font-weight: 700;
+    }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      padding: var(--space-xl) var(--space-md);
+      font-size: var(--text-caption);
+      color: var(--color-text-secondary);
+      border-top: 1px solid rgba(0, 0, 0, 0.06);
+    }
+
+    .footer a {
+      color: var(--color-primary);
+      text-decoration: none;
+    }
+
+    /* Responsive */
+    @media (max-width: 480px) {
+      .container {
+        padding: var(--space-lg) var(--space-md);
+      }
+
+      .score-number {
+        font-size: 56px;
+      }
+
+      .platform-btn {
+        padding: 0 var(--space-md);
+        font-size: var(--text-caption);
+      }
+
+      .score-breakdown {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <div class="header-title">Xポスト品質チェッカー</div>
+    <div class="header-sub">投稿前にフック・文字数・ハッシュタグを自動スコアリング</div>
+  </header>
+
+  <main class="container">
+
+    <!-- Platform selector -->
+    <div class="platform-section">
+      <div class="platform-label">プラットフォーム</div>
+      <div class="platform-buttons">
+        <button class="platform-btn active" data-platform="x" onclick="selectPlatform('x')">X（Twitter）</button>
+        <button class="platform-btn" data-platform="threads" onclick="selectPlatform('threads')">Threads</button>
+      </div>
+    </div>
+
+    <!-- Input card -->
+    <div class="card">
+      <div class="card-title">投稿文を貼り付けてください</div>
+      <div class="textarea-wrapper">
+        <textarea
+          id="postText"
+          placeholder="ここに投稿文を貼り付けてください&#10;&#10;例:&#10;ChatGPTより使いやすいAIツールを発見した&#10;&#10;無料で使えて、日本語対応で、コードも書ける&#10;気になる人はリプに「詳細」と送って&#10;&#10;#AI #副業 #Claude"
+          oninput="onTextInput()"
+        ></textarea>
+      </div>
+      <div class="char-count" id="charCount">0 / 140文字</div>
+      <button class="btn-primary" id="checkBtn" onclick="checkPost()" disabled>
+        品質チェックする
+      </button>
+    </div>
+
+    <!-- Score display -->
+    <div class="score-card" id="scoreCard">
+      <div class="score-number" id="scoreNumber">0</div>
+      <div class="score-max">/ 100点</div>
+      <div class="score-bar-wrapper">
+        <div class="score-bar" id="scoreBar"></div>
+      </div>
+      <div class="score-comment" id="scoreComment"></div>
+      <div class="score-breakdown" id="scoreBreakdown"></div>
+    </div>
+
+    <!-- Check results -->
+    <div class="results-card" id="resultsCard">
+      <div class="results-title">チェック結果</div>
+      <div id="checkItems"></div>
+    </div>
+
+    <!-- Improvement suggestions -->
+    <div class="suggestions-card" id="suggestionsCard">
+      <div class="suggestions-title">改善提案</div>
+      <div id="suggestionsList"></div>
+    </div>
+
+    <!-- Reset -->
+    <button class="btn-secondary" id="resetBtn" onclick="resetAll()">
+      もう一度チェックする
+    </button>
+
+  </main>
+
+  <footer class="footer">
+    <p>by <a href="https://x.com/techio_code" target="_blank" rel="noopener">@techio_code</a></p>
+  </footer>
+
+  <script>
+    // --- State ---
+    let currentPlatform = 'x';
+    const LIMIT_X = 140;
+    const LIMIT_THREADS = 500;
+
+    // --- Platform switch ---
+    function selectPlatform(platform) {
+      currentPlatform = platform;
+      document.querySelectorAll('.platform-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.platform === platform);
+      });
+      onTextInput();
+      resetResults();
+    }
+
+    // --- Text input handler ---
+    function onTextInput() {
+      const text = document.getElementById('postText').value;
+      const len = text.length;
+      const limit = currentPlatform === 'x' ? LIMIT_X : LIMIT_THREADS;
+      const countEl = document.getElementById('charCount');
+
+      countEl.textContent = len + ' / ' + limit + '文字';
+      countEl.classList.remove('over', 'near');
+
+      if (len > limit) {
+        countEl.classList.add('over');
+      } else if (len > limit * 0.9) {
+        countEl.classList.add('near');
+      }
+
+      document.getElementById('checkBtn').disabled = len === 0;
+      resetResults();
+    }
+
+    function resetResults() {
+      document.getElementById('scoreCard').classList.remove('visible');
+      document.getElementById('resultsCard').classList.remove('visible');
+      document.getElementById('suggestionsCard').classList.remove('visible');
+      document.getElementById('resetBtn').classList.remove('visible');
+    }
+
+    // --- Main check logic ---
+    function checkPost() {
+      const text = document.getElementById('postText').value.trim();
+      if (!text) return;
+
+      const result = analyzePost(text, currentPlatform);
+      renderScore(result);
+      renderCheckItems(result);
+      renderSuggestions(result);
+
+      document.getElementById('scoreCard').classList.add('visible');
+      document.getElementById('resultsCard').classList.add('visible');
+      document.getElementById('suggestionsCard').classList.add('visible');
+      document.getElementById('resetBtn').classList.add('visible');
+
+      // Scroll to score
+      setTimeout(() => {
+        document.getElementById('scoreCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }
+
+    // --- Analysis engine ---
+    function analyzePost(text, platform) {
+      const lines = text.split('\n');
+      const firstTwoLines = lines.slice(0, 2).join('\n');
+      const len = text.length;
+      const limit = platform === 'x' ? LIMIT_X : LIMIT_THREADS;
+
+      // 1. Char count check
+      const charCheck = checkCharCount(len, limit, platform);
+
+      // 2. Hook strength checks
+      const hookNumber = checkHookNumber(firstTwoLines);
+      const hookQuestion = checkHookQuestion(firstTwoLines);
+      const hookSurprise = checkHookSurprise(firstTwoLines);
+
+      // 3. Hashtag position
+      const hashtagCheck = checkHashtagPosition(text);
+
+      // 4. Weak opening
+      const openingCheck = checkWeakOpening(text);
+
+      // 5. URL check (Threads only)
+      const urlCheck = checkUrl(text, platform);
+
+      // Calculate score
+      const hookScore = hookNumber.points + hookQuestion.points + hookSurprise.points;
+      const totalScore = hookScore + charCheck.points + hashtagCheck.points + openingCheck.points + urlCheck.points;
+
+      return {
+        totalScore,
+        breakdown: {
+          hook: hookScore,
+          char: charCheck.points,
+          hashtag: hashtagCheck.points,
+          opening: openingCheck.points,
+          url: urlCheck.points
+        },
+        checks: [
+          { label: '文字数', ...charCheck, maxPoints: 20 },
+          { label: 'フック: 数字', ...hookNumber, maxPoints: 10 },
+          { label: 'フック: 問いかけ', ...hookQuestion, maxPoints: 15 },
+          { label: 'フック: 驚き・逆説', ...hookSurprise, maxPoints: 15 },
+          { label: 'ハッシュタグ位置', ...hashtagCheck, maxPoints: 15 },
+          { label: '書き出しの強さ', ...openingCheck, maxPoints: 15 },
+          ...(platform === 'threads' ? [{ label: 'URL含有（Threads）', ...urlCheck, maxPoints: 10 }] : [])
+        ],
+        platform
+      };
+    }
+
+    function checkCharCount(len, limit, platform) {
+      if (platform === 'x') {
+        if (len >= 100 && len <= 140) {
+          return { icon: '✅', points: 20, detail: len + '文字。ベストゾーンです', level: 'full' };
+        } else if (len >= 80 && len < 100) {
+          return { icon: '⚠️', points: 15, detail: len + '文字。少し短め。100〜140文字が最適です', level: 'partial' };
+        } else if (len >= 60 && len < 80) {
+          return { icon: '⚠️', points: 10, detail: len + '文字。短めです。もう少し情報を追加しましょう', level: 'partial' };
+        } else if (len > limit) {
+          return { icon: '❌', points: 5, detail: len + '文字。' + limit + '文字を超えています', level: 'zero' };
+        } else {
+          return { icon: '⚠️', points: 8, detail: len + '文字。60文字以上を目指しましょう', level: 'partial' };
+        }
+      } else {
+        // Threads: 500文字制限
+        if (len >= 100 && len <= 300) {
+          return { icon: '✅', points: 20, detail: len + '文字。読みやすい長さです', level: 'full' };
+        } else if (len > limit) {
+          return { icon: '❌', points: 5, detail: len + '文字。' + limit + '文字を超えています', level: 'zero' };
+        } else if (len >= 60) {
+          return { icon: '⚠️', points: 15, detail: len + '文字。100〜300文字が最適です', level: 'partial' };
+        } else {
+          return { icon: '⚠️', points: 8, detail: len + '文字。もう少し内容を追加しましょう', level: 'partial' };
+        }
+      }
+    }
+
+    function checkHookNumber(firstTwoLines) {
+      // 数字チェック（漢数字含む）
+      const hasNumber = /[0-9０-９一二三四五六七八九十百千万億兆]/.test(firstTwoLines);
+      if (hasNumber) {
+        return { icon: '✅', points: 10, detail: '数字が含まれています。具体性があり強いフックです', level: 'full' };
+      }
+      return { icon: '❌', points: 0, detail: '数字がありません。「3つの方法」「月5万円」など具体的な数字を入れると効果的です', level: 'zero' };
+    }
+
+    function checkHookQuestion(firstTwoLines) {
+      const hasQuestion = /[？?]|ですか|でしょうか|だろうか|じゃない？|ではないか|と思いませんか|みんな知ってる|知ってた/.test(firstTwoLines);
+      if (hasQuestion) {
+        return { icon: '✅', points: 15, detail: '問いかけが含まれています。読者を引き込む効果があります', level: 'full' };
+      }
+      return { icon: '❌', points: 0, detail: '問いかけがありません。「〜って知ってた？」「〜じゃない？」など問いかけを追加すると読者が反応しやすくなります', level: 'zero' };
+    }
+
+    function checkHookSurprise(firstTwoLines) {
+      const hasSurprise = /意外と|実は|なのに|でも|実際は|意外にも|びっくり|驚き|衝撃|知らなかった|盲点|逆に|むしろ|じつは|なのに|だけど/.test(firstTwoLines);
+      if (hasSurprise) {
+        return { icon: '✅', points: 15, detail: '驚き・逆説が含まれています。好奇心を刺激する強いフックです', level: 'full' };
+      }
+      return { icon: '❌', points: 0, detail: '驚き・逆説がありません。「実は」「意外と」「〜なのに」などを追加すると読者の興味を引けます', level: 'zero' };
+    }
+
+    function checkHashtagPosition(text) {
+      const lines = text.split('\n');
+      const allHashtags = [];
+      const midHashtags = [];
+
+      // Find all hashtag positions
+      lines.forEach((line, i) => {
+        const tags = line.match(/#[^\s#]+/g);
+        if (tags) {
+          allHashtags.push(...tags);
+          // Mid-text hashtag: hashtag exists but line is not only hashtags
+          const nonTagContent = line.replace(/#[^\s#]+/g, '').trim();
+          if (nonTagContent.length > 0 && i < lines.length - 2) {
+            midHashtags.push(...tags);
+          }
+        }
+      });
+
+      if (allHashtags.length === 0) {
+        return { icon: '⚠️', points: 10, detail: 'ハッシュタグがありません。1〜5個を末尾に追加することでリーチが増える場合があります', level: 'partial' };
+      }
+
+      if (midHashtags.length > 0) {
+        return { icon: '❌', points: 0, detail: 'ハッシュタグが本文途中にあります。読みづらくなるため、末尾にまとめてください', level: 'zero' };
+      }
+
+      // Count tags
+      const tagCount = allHashtags.length;
+      if (tagCount >= 1 && tagCount <= 5) {
+        return { icon: '✅', points: 15, detail: 'ハッシュタグ' + tagCount + '個が末尾にまとまっています', level: 'full' };
+      } else if (tagCount > 5) {
+        return { icon: '⚠️', points: 5, detail: 'ハッシュタグが' + tagCount + '個あります。5個以内が推奨です', level: 'partial' };
+      }
+
+      return { icon: '✅', points: 15, detail: 'ハッシュタグの配置が適切です', level: 'full' };
+    }
+
+    function checkWeakOpening(text) {
+      const firstLine = text.split('\n')[0];
+      const weakPatterns = [
+        /^.{0,20}を作りました/,
+        /^.{0,20}しました[。！]?$/,
+        /^.{0,20}できました/,
+        /^.{0,20}公開しました/,
+        /^.{0,20}リリースしました/,
+        /^.{0,20}お知らせです/,
+        /^.{0,20}ご報告です/,
+        /^.{0,20}紹介します/,
+        /^.{0,20}お知らせします/
+      ];
+
+      const isWeak = weakPatterns.some(p => p.test(firstLine));
+      if (isWeak) {
+        return {
+          icon: '❌',
+          points: 0,
+          detail: '「〇〇を作りました」「〇〇しました」は弱い書き出しです。数字か問いかけで始めましょう',
+          level: 'zero'
+        };
+      }
+      return { icon: '✅', points: 15, detail: '書き出しが適切です。弱い書き出しパターンが検出されませんでした', level: 'full' };
+    }
+
+    function checkUrl(text, platform) {
+      const hasUrl = /https?:\/\/[^\s]+/.test(text);
+      if (platform === 'threads') {
+        if (hasUrl) {
+          return { icon: '❌', points: 0, detail: 'URLが含まれています。ThreadsはURLを貼るとリーチが激減します。リンクは削除してください', level: 'zero' };
+        }
+        return { icon: '✅', points: 10, detail: 'URLなし。Threadsのリーチに影響しません', level: 'full' };
+      }
+      // X: always full points
+      if (hasUrl) {
+        return { icon: '⚠️', points: 10, detail: 'URLあり。XではURLは第一コメントへ移動するとエンゲージメントが上がる場合があります', level: 'partial' };
+      }
+      return { icon: '✅', points: 10, detail: 'URLなし', level: 'full' };
+    }
+
+    // --- Render score ---
+    function renderScore(result) {
+      const score = result.totalScore;
+      const scoreEl = document.getElementById('scoreNumber');
+      const barEl = document.getElementById('scoreBar');
+      const commentEl = document.getElementById('scoreComment');
+      const breakdownEl = document.getElementById('scoreBreakdown');
+
+      scoreEl.textContent = score;
+
+      // Color class
+      let colorClass, barClass, commentClass, commentText;
+      if (score >= 90) {
+        colorClass = 'score-excellent'; barClass = 'bar-excellent';
+        commentClass = 'comment-excellent'; commentText = '投稿OK! このまま出せる';
+      } else if (score >= 70) {
+        colorClass = 'score-good'; barClass = 'bar-good';
+        commentClass = 'comment-good'; commentText = 'もう少し改善できる';
+      } else if (score >= 50) {
+        colorClass = 'score-fair'; barClass = 'bar-fair';
+        commentClass = 'comment-fair'; commentText = 'フックを強化してから投稿しよう';
+      } else {
+        colorClass = 'score-poor'; barClass = 'bar-poor';
+        commentClass = 'comment-poor'; commentText = '要修正。このまま投稿は厳しい';
+      }
+
+      scoreEl.className = 'score-number ' + colorClass;
+      barEl.className = 'score-bar ' + barClass;
+      commentEl.className = 'score-comment ' + commentClass;
+      commentEl.textContent = commentText;
+
+      // Animate bar
+      setTimeout(() => {
+        barEl.style.width = score + '%';
+      }, 100);
+
+      // Breakdown
+      const { hook, char, hashtag, opening, url } = result.breakdown;
+      const breakdownItems = [
+        { label: 'フック', score: hook, max: 40 },
+        { label: '文字数', score: char, max: 20 },
+        { label: 'ハッシュタグ', score: hashtag, max: 15 },
+        { label: '書き出し', score: opening, max: 15 },
+        { label: 'URL', score: url, max: 10 }
+      ];
+
+      breakdownEl.innerHTML = breakdownItems.map(item => {
+        const ratio = item.score / item.max;
+        const color = ratio >= 0.8 ? '#00D4AA' : ratio >= 0.5 ? '#6C63FF' : ratio >= 0.3 ? '#FBA32A' : '#FF5252';
+        return '<div class="breakdown-item">' +
+          '<div class="breakdown-label">' + item.label + '</div>' +
+          '<div class="breakdown-score" style="color:' + color + '">' + item.score + '<span style="font-size:12px;color:#888"> /' + item.max + '</span></div>' +
+          '</div>';
+      }).join('');
+    }
+
+    // --- Render check items ---
+    function renderCheckItems(result) {
+      const container = document.getElementById('checkItems');
+      container.innerHTML = result.checks.map(check => {
+        const pointsClass = check.level === 'full' ? 'points-full' : check.level === 'partial' ? 'points-partial' : 'points-zero';
+        return '<div class="check-item">' +
+          '<div class="check-icon">' + check.icon + '</div>' +
+          '<div class="check-content">' +
+            '<div class="check-label">' + check.label + '</div>' +
+            '<div class="check-detail">' + check.detail + '</div>' +
+          '</div>' +
+          '<div class="check-points ' + pointsClass + '">' + check.points + '/' + check.maxPoints + 'pt</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    // --- Render suggestions ---
+    function renderSuggestions(result) {
+      const container = document.getElementById('suggestionsList');
+      const suggestions = [];
+
+      result.checks.forEach(check => {
+        if (check.level !== 'full') {
+          // Generate specific suggestion based on label
+          const suggestion = getSuggestion(check.label, check.level, result.platform);
+          if (suggestion) suggestions.push(suggestion);
+        }
+      });
+
+      if (suggestions.length === 0) {
+        container.innerHTML = '<div class="no-suggestion">改善点はありません。この投稿は高品質です！</div>';
+        return;
+      }
+
+      container.innerHTML = suggestions.map(s =>
+        '<div class="suggestion-item"><span class="suggestion-bullet">→</span><span>' + s + '</span></div>'
+      ).join('');
+    }
+
+    function getSuggestion(label, level, platform) {
+      const map = {
+        '文字数': {
+          'partial': '文字数を100〜140文字（X）または100〜300文字（Threads）に調整しましょう。短すぎると情報が足りず、長すぎると読まれません。',
+          'zero': '文字数が制限を超えています。不要な部分を削除してください。'
+        },
+        'フック: 数字': {
+          'zero': '最初の2行に数字を入れると強くなります（例：「3つの方法」「月5万円」「5秒で分かる」）'
+        },
+        'フック: 問いかけ': {
+          'zero': '書き出しに問いかけを追加しましょう（例：「〇〇って知ってた？」「なぜ〇〇は〇〇なのか？」）'
+        },
+        'フック: 驚き・逆説': {
+          'zero': '「実は」「意外と」「なのに」などを使って読者の常識を裏切る一文を書き出しに加えましょう'
+        },
+        'ハッシュタグ位置': {
+          'partial': 'ハッシュタグは1〜5個を本文末尾にまとめて配置するとリーチが上がります',
+          'zero': 'ハッシュタグが文中にあります。末尾にまとめてください'
+        },
+        '書き出しの強さ': {
+          'zero': '「〇〇を作りました」「〇〇しました」は弱い書き出しです。数字か問いかけで始めましょう'
+        },
+        'URL含有（Threads）': {
+          'zero': 'Threadsにはリンクを貼らないでください。リーチが激減します。URLはプロフィール欄か、「DMに送る」などの代替案を使いましょう'
+        }
+      };
+
+      return map[label]?.[level] || null;
+    }
+
+    // --- Reset ---
+    function resetAll() {
+      document.getElementById('postText').value = '';
+      document.getElementById('charCount').textContent = '0 / ' + (currentPlatform === 'x' ? '140' : '500') + '文字';
+      document.getElementById('charCount').classList.remove('over', 'near');
+      document.getElementById('checkBtn').disabled = true;
+      resetResults();
+      document.getElementById('postText').focus();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  </script>
+
+</body>
+</html>
